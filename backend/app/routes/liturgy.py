@@ -238,6 +238,7 @@ def create_service(service_in: ServiceCreate, session: Session = Depends(get_ses
         community_id=comm.id,
         scheduled_time=service_in.scheduled_time,
         active_languages=service_in.active_languages,
+        custom_structure=template.structure,
         status="draft"
     )
     session.add(db_service)
@@ -448,7 +449,9 @@ def get_service_details(
         requested_langs = [l.strip() for l in languages.split(",") if l.strip()]
         
         from backend.app.services.liturgical_calendar import get_liturgical_day_info
+        from backend.app.services.orthodox_gottesdienst_scraper import fetch_liturgy_for_date
         cal_info = get_liturgical_day_info(service.scheduled_time)
+        scraped_data = fetch_liturgy_for_date(service.scheduled_time.date())
         tone = cal_info["tone"]
         
         sermon_key = f"sermon.service_{service.id}"
@@ -485,9 +488,15 @@ def get_service_details(
                 db_keys.append(rk)
                 reverse_mapping[rk] = rk
         
-        # Dynamically resolve any missing scripture keys
+        # Dynamically resolve any missing scripture keys only if not already provided by orthodoxer-gottesdienst.de
+        has_scraped_epistle = bool(scraped_data and scraped_data.get("epistle_text"))
+        has_scraped_gospel = bool(scraped_data and scraped_data.get("gospel_text"))
         for key in db_keys:
-            if key.startswith("scripture.epistle.") or key.startswith("scripture.gospel."):
+            if key.startswith("scripture.epistle.") and not has_scraped_epistle:
+                if not session.get(TextItem, key):
+                    from backend.app.services.scripture_resolver import resolve_scripture_passage
+                    resolve_scripture_passage(key, session)
+            elif key.startswith("scripture.gospel.") and not has_scraped_gospel:
                 if not session.get(TextItem, key):
                     from backend.app.services.scripture_resolver import resolve_scripture_passage
                     resolve_scripture_passage(key, session)
@@ -583,6 +592,63 @@ def get_service_details(
                     "audio_url": selected_audio,
                     "explanation": explanation
                 }
+
+        # Overlay exact daily German texts from orthodoxer-gottesdienst.de (?stil=neu)
+        if scraped_data:
+            scraped_overlay_map = {
+                "dynamic.tonal_troparion": ("hymn", scraped_data.get("tonal_troparion")),
+                "dynamic.saint_troparion": ("hymn", scraped_data.get("saint_troparion")),
+                "dynamic.tonal_kontakion": ("hymn", scraped_data.get("tonal_kontakion")),
+                "dynamic.saint_kontakion": ("hymn", scraped_data.get("saint_kontakion")),
+                "dynamic.tonal_prokeimenon": ("hymn", scraped_data.get("prokeimenon")),
+                "dynamic.epistle_reading": ("scripture", scraped_data.get("epistle_text")),
+                "liturgy.alleluia_ref": ("hymn", scraped_data.get("alleluia")),
+                "dynamic.gospel_reading": ("scripture", scraped_data.get("gospel_text")),
+                "liturgy.hymn_to_theotokos": ("hymn", scraped_data.get("hymn_to_theotokos")),
+                "liturgy.communion.koinonikon": ("hymn", scraped_data.get("koinonikon")),
+            }
+            for orig_key, (cat, scraped_text) in scraped_overlay_map.items():
+                if orig_key not in raw_keys or not scraped_text:
+                    continue
+                if orig_key in resolved_texts:
+                    resolved_texts[orig_key]["translations"]["de"] = scraped_text
+                    if resolved_texts[orig_key].get("category") == "scripture":
+                        resolved_texts[orig_key]["default_text"] = scraped_text
+                else:
+                    tts_url = None
+                    if requested_langs and requested_langs[0] != "cu":
+                        import urllib.parse
+                        tts_url = f"/api/v1/liturgy/tts?text={urllib.parse.quote(scraped_text)}&language=de"
+                    resolved_texts[orig_key] = {
+                        "category": cat,
+                        "default_text": scraped_text,
+                        "default_text_source_index": "1",
+                        "translations": {"de": scraped_text},
+                        "translation_source_indices": {"de": "1"},
+                        "audio_url": tts_url,
+                        "explanation": get_liturgical_explanation(orig_key)
+                    }
+
+            # Avoid showing stale July 19 Tone-6 Alleluia when today's page has no custom Alleluia
+            if "liturgy.alleluia_ref" in resolved_texts and not scraped_data.get("alleluia"):
+                resolved_texts["liturgy.alleluia_ref"]["translations"]["de"] = "Alleluja, Alleluja, Alleluja."
+
+            # Avoid duplicating "Nie zuschanden gewordener Beistand" if already in saint_kontakion
+            if (
+                "liturgy.theotokion.beistand" in resolved_texts
+                and "dynamic.saint_kontakion" in resolved_texts
+                and "Nie zuschanden gewordener Beistand" in resolved_texts["dynamic.saint_kontakion"]["translations"].get("de", "")
+            ):
+                resolved_texts.pop("liturgy.theotokion.beistand", None)
+
+            if (
+                "liturgy.third_antiphon.beatitudes" in resolved_texts
+                and scraped_data.get("beatitudes_troparia")
+            ):
+                base_de = resolved_texts["liturgy.third_antiphon.beatitudes"]["translations"].get("de", "")
+                if scraped_data["beatitudes_troparia"][:40] not in base_de:
+                    combined = f"{base_de}\n\n{scraped_data['beatitudes_troparia']}".strip()
+                    resolved_texts["liturgy.third_antiphon.beatitudes"]["translations"]["de"] = combined
 
     from backend.app.services.liturgical_calendar import get_liturgical_day_info
     cal_info = get_liturgical_day_info(service.scheduled_time)

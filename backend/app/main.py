@@ -100,7 +100,8 @@ def get_liturgy_preview_client():
                     community_id=community.id,
                     scheduled_time=target_date,
                     status="scheduled",
-                    active_languages=["de", "cu"]
+                    active_languages=["de", "cu"],
+                    custom_structure=template.structure
                 )
                 session.add(service)
                 session.commit()

@@ -71,15 +71,9 @@ def test_liturgy_bridge_models():
         }
         template = session.get(LiturgicalTemplate, uuid.UUID("a9fb5917-a068-4592-80de-df619280d922"))
         if not template:
-            template = LiturgicalTemplate(
-                id=uuid.UUID("a9fb5917-a068-4592-80de-df619280d922"),
-                name="Göttliche Liturgie des Hl. Johannes Chrysostomus",
-                tradition="Byzantine",
-                structure=template_struct,
-            )
-            session.add(template)
-            session.commit()
-            session.refresh(template)
+            from backend.app.seed_liturgy import seed_database
+            seed_database()
+            template = session.get(LiturgicalTemplate, uuid.UUID("a9fb5917-a068-4592-80de-df619280d922"))
 
         # 5. Create Text Items & Translations
         text_item_1 = TextItem(

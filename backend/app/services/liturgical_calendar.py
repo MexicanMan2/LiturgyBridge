@@ -148,8 +148,31 @@ def get_liturgical_day_info(dt: datetime) -> Dict[str, Any]:
         saints_of_day = "Frommer Vater Sisoes der Große"
 
     german_day_name = day_name
-    if "7th Sunday after Pentecost" in day_name:
-        german_day_name = "7. Sonntag nach Pfingsten"
+    if "Sunday after Pentecost" in day_name:
+        m_num = day_name.split("th ")[0].split("st ")[0].split("nd ")[0].split("rd ")[0]
+        if m_num.isdigit():
+            german_day_name = f"{m_num}. Sonntag nach Pfingsten"
+    elif day_name == "Ordinary Day":
+        german_day_name = "Wochentag"
+
+    source_url = None
+    try:
+        from backend.app.services.orthodox_gottesdienst_scraper import fetch_liturgy_for_date
+        scraped = fetch_liturgy_for_date(d)
+        if scraped:
+            if scraped.get("tone"):
+                tone = scraped["tone"]
+            if scraped.get("german_day_name"):
+                german_day_name = scraped["german_day_name"]
+            if scraped.get("saints_of_day"):
+                saints_of_day = scraped["saints_of_day"]
+            if scraped.get("epistle_ref"):
+                epistle = scraped["epistle_ref"]
+            if scraped.get("gospel_intro"):
+                gospel = scraped["gospel_intro"]
+            source_url = scraped.get("source_url")
+    except Exception as e:
+        print(f"[liturgical_calendar] Scraper fallback: {e}")
 
     return {
         "date": d.isoformat(),
@@ -162,4 +185,5 @@ def get_liturgical_day_info(dt: datetime) -> Dict[str, Any]:
         "saints_of_day": saints_of_day,
         "epistle_ref": epistle,
         "gospel_ref": gospel,
+        "source_url": source_url,
     }

@@ -799,8 +799,8 @@ export default {
         const dateObj = new Date(data.service.scheduled_time);
         
         if (data.calendar_info) {
-          const dateFormatted = dateObj.toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" });
-          this.serviceName = `Gottesdienst am Sonntag, dem ${dateFormatted}`;
+          const dateFormatted = dateObj.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+          this.serviceName = `Gottesdienst am ${dateFormatted}`;
           this.serviceSubHeader = `(${data.calendar_info.old_style_date} nach dem alten Stil) — ${data.calendar_info.german_day_name}. Ton ${data.calendar_info.tone}. ${data.calendar_info.saints_of_day}.`;
         } else {
           this.serviceName = data.template.name;
@@ -862,7 +862,10 @@ export default {
     async openScheduleModal() {
       await this.loadTemplates();
       this.selectThisSunday();
-      if (this.templatesList.length > 0 && !this.newServiceTemplateId) {
+      const chrysostomTemplate = this.templatesList.find(t => t.name.includes("Chrysostomus"));
+      if (chrysostomTemplate) {
+        this.newServiceTemplateId = chrysostomTemplate.id;
+      } else if (this.templatesList.length > 0) {
         this.newServiceTemplateId = this.templatesList[0].id;
       }
       this.showScheduleModal = true;
@@ -1008,8 +1011,8 @@ export default {
 
         const payload = {
           template_id: this.newServiceTemplateId,
-          community_id: this.communityId || "929e9fd8-cdaf-4152-8e62-e89eb991fd6c",
-          scheduled_time: scheduledDateObj.toISOString(),
+          community_id: this.communityId || "87a935b6-6124-4f7c-8b9c-8605ef4dad87",
+          scheduled_time: `${dateStr}T${timeStr}:00`,
           active_languages: this.newServiceLanguages
         };
 

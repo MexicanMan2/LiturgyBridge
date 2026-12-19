@@ -33,6 +33,9 @@ All liturgical texts, hymns, sacrament structures, and readings used in LiturgyB
   - **Description:** Bilingual German/Slavonic liturgical publications and parallel texts.
 - **Kloster Buchhagen / Anastasis-Verlag**
   - **Description:** High-level German Orthodox liturgical translations of the Oktoechos, Horologion, and Trebnik.
+- **Orthodoxer Gottesdienst (`orthodoxer-gottesdienst.de/?stil=neu`)**
+  - **URL:** [https://www.orthodoxer-gottesdienst.de/?stil=neu](https://www.orthodoxer-gottesdienst.de/?stil=neu)
+  - **Description:** Live daily liturgical orders and variable German texts (Troparia, Kontakia, Beatitudes, Prokeimena, Alleluia, Gospel readings, Theotokion/Megalynarion, Koinonika, and daily saints/tones), integrated via `orthodox_gottesdienst_scraper.py`. Epistle readings linked on the site are resolved via [Bibleserver (Elberfelder Bibel)](https://www.bibleserver.com/ELB/).
 
 ---
 
